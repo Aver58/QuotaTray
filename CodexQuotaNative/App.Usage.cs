@@ -12,6 +12,8 @@ internal sealed partial class App
     private readonly AntigravityTokenHistory _antigravityHistory = new();
     private readonly HashSet<QuotaSource> _reading = [];
     private readonly Dictionary<QuotaSource, CodexQuotaSnapshot> _snapshots = [];
+    private CodexQuotaReader? _codexReader;
+    private string? _codexHome;
     private AgentPlanTokenHistory? _volcanoTokenHistory;
     private bool _readingVolcanoTokenHistory;
 
@@ -131,8 +133,18 @@ internal sealed partial class App
         {
             QuotaSource.VolcengineAgentPlan => ReadVolcano(settings),
             QuotaSource.Antigravity => _antigravityHistory.AddTo(_antigravityUsageReader.ReadSnapshot()),
-            _ => new CodexQuotaReader(settings.CodexHome).ReadSnapshot()
+            _ => ReadCodex(settings)
         };
+
+    private CodexQuotaSnapshot ReadCodex(TraySettings settings)
+    {
+        if (_codexReader is null || _codexHome != settings.CodexHome)
+        {
+            _codexHome = settings.CodexHome;
+            _codexReader = new CodexQuotaReader(_codexHome);
+        }
+        return _codexReader.ReadSnapshot();
+    }
 
     private CodexQuotaSnapshot ReadVolcano(TraySettings settings)
     {

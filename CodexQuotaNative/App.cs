@@ -17,6 +17,9 @@ internal sealed partial class App : IDisposable
     private readonly CancellationTokenSource _exit = new();
     private readonly MessageContext _context;
     private readonly uint _taskbarCreated = Win32.RegisterMessage("TaskbarCreated");
+    private readonly StartupShortcut _startup = new(
+        Environment.GetFolderPath(Environment.SpecialFolder.Startup, Environment.SpecialFolderOption.DoNotVerify),
+        Environment.ProcessPath);
     private TraySettings _settings = TraySettings.Load();
     private bool _editingSettings, _checkingUpdate, _trayAdded, _stopping;
     private string? _updateStatus;
@@ -133,6 +136,8 @@ internal sealed partial class App : IDisposable
         }
         menu.AddSubmenu("托盘图标来源", sources);
         menu.Add(3, "置顶浮窗", _settings.AlwaysOnTop);
+        var startsWithWindows = _startup.IsEnabled;
+        menu.Add(9, "开机启动", startsWithWindows);
         menu.Add(4, "设置");
         menu.Separator();
         menu.Add(5, _updateStatus ?? $"检查更新 · v{ReleaseUpdater.Current}", enabled: !_checkingUpdate);
@@ -154,6 +159,7 @@ internal sealed partial class App : IDisposable
                 break;
             case 7: ShowProviderNotices(); break;
             case 8: Stop(); break;
+            case 9: SetStartup(!startsWithWindows); break;
             case >= 10 and <= 12: SwitchQuotaSource(ProviderIcons.Sources[(int)choice - 10]); break;
         }
     }
@@ -196,6 +202,18 @@ internal sealed partial class App : IDisposable
         {
             _hud.SetTopmost(_settings.AlwaysOnTop);
             _details.SetTopmost(_settings.AlwaysOnTop);
+        }
+    }
+
+    private void SetStartup(bool enabled)
+    {
+        try
+        {
+            _startup.SetEnabled(enabled);
+        }
+        catch (Exception ex)
+        {
+            Win32.Error(_receiver.Handle, ex.Message, "无法设置开机启动");
         }
     }
 

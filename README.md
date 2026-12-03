@@ -8,7 +8,7 @@
 2. 解压 ZIP 并双击 `CodexQuotaTray.exe`。v0.6.0 起使用 Win32 界面和 Native AOT 单文件发布，运行时无需安装 .NET。v0.5.7 的轻量包仍需要 .NET 10 桌面运行时。
 3. 左键单击托盘图标打开浮窗。移入浮窗会展开百分比，移开后收成三个居中的圆环。悬停圆环可看重置时间，单击可看详情。在圆环上按住左键拖动即可移动浮窗，靠近四个屏幕边沿时自动吸附，也可在浮窗右键菜单中选边。切换到其他窗口时浮窗和详情保持打开，默认置顶，可通过右键菜单中的 **置顶浮窗** 切换。要退出程序，在托盘右键菜单中选择 **退出**。
 
-换电脑时，在目标电脑登录对应服务，或在 **设置** 配置火山引擎。需要登录 Windows 后自动启动时，将程序快捷方式放入 `shell:startup` 文件夹。
+换电脑时，在目标电脑登录对应服务，或在 **设置** 配置火山引擎。需要登录 Windows 后自动启动时，在托盘图标的右键菜单勾选 **开机启动**。该设置仅对当前 Windows 用户生效，再点一次可取消。
 
 ## 自动更新
 
@@ -47,7 +47,7 @@ dotnet build .\CodexQuotaTray.sln -c Release
 .\scripts\Build-Release.ps1
 ```
 
-`dist/` 中会生成原生便携 ZIP 和内容相同的轻量更新兼容 ZIP。每个包只含一个 EXE。维护者先上传两个带版本号的 ZIP，再更新 `latest.json` 和 `latest-lightweight.json`。Cloudflare Pages 通过 R2 绑定读取专用桶，站点配置位于 `release-site/`。独立部署的维护者需将 `ReleaseUpdater.cs` 中的站点地址改为自己的 HTTPS 域名。
+`dist/` 中会生成原生便携 ZIP 和带 `-lightweight` 后缀的兼容副本，每个 ZIP 都只含同一个 EXE。GitHub Release 只上传原生便携 ZIP。更新服务先将两个文件名放入 R2 的 `downloads/`，再更新对应的 `latest.json` 和 `latest-lightweight.json`，让旧轻量版也能自动升级。Cloudflare Pages 的站点配置位于 `release-site/`。独立部署的维护者需将 `ReleaseUpdater.cs` 中的站点地址改为自己的 HTTPS 域名。
 
 | 目录 | 内容 |
 | --- | --- |

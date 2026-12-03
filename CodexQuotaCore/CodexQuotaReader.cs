@@ -8,6 +8,7 @@ public sealed class CodexQuotaReader
     private readonly string _codexHome;
     private readonly TimeZoneInfo _localTimeZone;
     private readonly LiveUsageReader _liveUsageReader;
+    private readonly Dictionary<string, SessionUsage> _sessionCache = new(StringComparer.OrdinalIgnoreCase);
 
     public CodexQuotaReader(string? codexHome = null, TimeZoneInfo? localTimeZone = null)
     {
@@ -24,39 +25,24 @@ public sealed class CodexQuotaReader
         var latest = default(TokenCountEvent);
         var latestFiveHour = default(QuotaSample);
         var latestWeek = default(QuotaSample);
-        var scannedFiles = 0;
+        var sessions = ReadRecentSessions(localNow);
 
-        foreach (var file in EnumerateRecentSessionFiles(localNow))
+        foreach (var session in sessions)
         {
-            scannedFiles++;
-            foreach (var tokenEvent in ReadTokenEvents(file))
+            foreach (var (timestamp, tokens) in session.Deltas)
             {
-                var localEventTime = TimeZoneInfo.ConvertTime(tokenEvent.Timestamp, _localTimeZone);
+                var localEventTime = TimeZoneInfo.ConvertTime(timestamp, _localTimeZone);
                 var eventDate = DateOnly.FromDateTime(localEventTime.DateTime);
-                if (tokenEvent.Timestamp <= localNow && dayTotals.ContainsKey(eventDate))
+                if (timestamp <= localNow && dayTotals.TryGetValue(eventDate, out var total))
                 {
-                    dayTotals[eventDate] += tokenEvent.TokensSpent;
+                    dayTotals[eventDate] = total + tokens;
                 }
-                recent.Add(tokenEvent.Timestamp.ToUnixTimeSeconds(), tokenEvent.TokensSpent);
-
-                if (latest is null || tokenEvent.Timestamp > latest.Timestamp)
-                {
-                    latest = tokenEvent;
-                }
-
-                foreach (var bucket in tokenEvent.RateLimitBuckets)
-                {
-                    if (IsFiveHourWindow(bucket.WindowMinutes) && (latestFiveHour is null || tokenEvent.Timestamp > latestFiveHour.Timestamp))
-                    {
-                        latestFiveHour = new QuotaSample(tokenEvent.Timestamp, bucket, tokenEvent.SourcePath);
-                    }
-
-                    if (IsWeekWindow(bucket.WindowMinutes) && (latestWeek is null || tokenEvent.Timestamp > latestWeek.Timestamp))
-                    {
-                        latestWeek = new QuotaSample(tokenEvent.Timestamp, bucket, tokenEvent.SourcePath);
-                    }
-                }
+                recent.Add(timestamp.ToUnixTimeSeconds(), tokens);
             }
+
+            if (session.Latest is { } sample && (latest is null || sample.Timestamp > latest.Timestamp)) latest = sample;
+            latestFiveHour = Newest(latestFiveHour, session.FiveHour);
+            latestWeek = Newest(latestWeek, session.Week);
         }
 
         var orderedDays = dayTotals
@@ -82,7 +68,7 @@ public sealed class CodexQuotaReader
             availableResetCredits = liveUsage.AvailableResetCredits;
             latestEventAt = liveUsage.RetrievedAt;
             source = liveUsage.Source;
-            status = BuildLiveStatus(liveUsage.Status, primary, secondary, scannedFiles);
+            status = BuildLiveStatus(liveUsage.Status, primary, secondary, sessions.Count);
         }
         else
         {
@@ -91,7 +77,7 @@ public sealed class CodexQuotaReader
             availableResetCredits = null;
             latestEventAt = latest?.Timestamp;
             source = latest?.SourcePath ?? Path.Combine(_codexHome, "sessions");
-            status = BuildFallbackStatus(liveUsage.Status, latest, scannedFiles);
+            status = BuildFallbackStatus(liveUsage.Status, latest, sessions.Count);
         }
 
         return new CodexQuotaSnapshot(
@@ -174,21 +160,69 @@ public sealed class CodexQuotaReader
         }
     }
 
+    private List<SessionUsage> ReadRecentSessions(DateTimeOffset localNow)
+    {
+        // Callers can request snapshots concurrently. Network quota reads do not hold this lock.
+        lock (_sessionCache)
+        {
+            var sessions = new List<SessionUsage>();
+            var observed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var path in EnumerateRecentSessionFiles(localNow))
+            {
+                try
+                {
+                    var file = new FileInfo(path);
+                    var stamp = (file.Length, file.LastWriteTimeUtc, file.CreationTimeUtc);
+                    if (!_sessionCache.TryGetValue(path, out var session) || session.Stamp != stamp)
+                    {
+                        session = ReadSession(path, stamp);
+                        _sessionCache[path] = session;
+                    }
+                    observed.Add(path);
+                    sessions.Add(session);
+                }
+                catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+                {
+                    // Codex can archive a session between directory enumeration and opening it.
+                }
+            }
+
+            foreach (var path in _sessionCache.Keys.Where(path => !observed.Contains(path)).ToArray())
+                _sessionCache.Remove(path);
+            return sessions;
+        }
+    }
+
+    private static SessionUsage ReadSession(string path, (long, DateTime, DateTime) stamp)
+    {
+        var deltas = new List<TokenDelta>();
+        TokenCountEvent? latest = null;
+        QuotaSample? fiveHour = null, week = null;
+        foreach (var tokenEvent in ReadTokenEvents(path))
+        {
+            if (tokenEvent.TokensSpent > 0) deltas.Add(new TokenDelta(tokenEvent.Timestamp, tokenEvent.TokensSpent));
+            if (latest is null || tokenEvent.Timestamp > latest.Timestamp) latest = tokenEvent;
+            foreach (var bucket in tokenEvent.RateLimitBuckets)
+            {
+                if (IsFiveHourWindow(bucket.WindowMinutes) && (fiveHour is null || tokenEvent.Timestamp > fiveHour.Timestamp))
+                    fiveHour = new QuotaSample(tokenEvent.Timestamp, bucket);
+                if (IsWeekWindow(bucket.WindowMinutes) && (week is null || tokenEvent.Timestamp > week.Timestamp))
+                    week = new QuotaSample(tokenEvent.Timestamp, bucket);
+            }
+        }
+        return new SessionUsage(stamp, deltas, latest, fiveHour, week);
+    }
+
+    private static QuotaSample? Newest(QuotaSample? previous, QuotaSample? next) =>
+        next is not null && (previous is null || next.Timestamp > previous.Timestamp) ? next : previous;
+
     private static IEnumerable<TokenCountEvent> ReadTokenEvents(string path)
     {
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        using var reader = new StreamReader(stream);
         long? previousTotal = null;
         long countedWithoutTotal = 0;
 
-        while (!reader.EndOfStream)
+        foreach (var line in CodexTokenLog.Read(path))
         {
-            var line = reader.ReadLine();
-            if (string.IsNullOrWhiteSpace(line))
-            {
-                continue;
-            }
-
             TokenCountEvent? tokenEvent;
             try
             {
@@ -233,7 +267,7 @@ public sealed class CodexQuotaReader
         }
     }
 
-    private static TokenCountEvent? ParseTokenEvent(string jsonLine, string sourcePath)
+    private static TokenCountEvent? ParseTokenEvent(ReadOnlyMemory<byte> jsonLine, string sourcePath)
     {
         using var doc = JsonDocument.Parse(jsonLine);
         var root = doc.RootElement;
@@ -380,5 +414,10 @@ public sealed class CodexQuotaReader
         string SourcePath
     );
 
-    private sealed record QuotaSample(DateTimeOffset Timestamp, QuotaBucket Bucket, string SourcePath);
+    private readonly record struct TokenDelta(DateTimeOffset Timestamp, long Tokens);
+
+    private sealed record SessionUsage((long, DateTime, DateTime) Stamp, List<TokenDelta> Deltas,
+        TokenCountEvent? Latest, QuotaSample? FiveHour, QuotaSample? Week);
+
+    private sealed record QuotaSample(DateTimeOffset Timestamp, QuotaBucket Bucket);
 }
