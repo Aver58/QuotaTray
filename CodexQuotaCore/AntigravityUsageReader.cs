@@ -29,14 +29,16 @@ public sealed class AntigravityUsageReader
                 using var hub = JsonDocument.Parse(File.ReadAllText(file));
                 var root = hub.RootElement;
                 var processId = ReadInt(root, "pid");
-                var port = ReadInt(root, "httpsPort");
+                var httpsPort = ReadInt(root, "httpsPort");
+                var useHttps = httpsPort is > 0 and <= 65535;
+                var port = useHttps ? httpsPort : ReadInt(root, "httpPort");
                 var csrfToken = ReadString(root, "csrfToken");
                 if (processId <= 0 || port is <= 0 or > 65535 || string.IsNullOrWhiteSpace(csrfToken) || !IsProcessRunning(processId))
                 {
                     continue;
                 }
 
-                using var response = SendQuotaRequest(port, csrfToken);
+                using var response = SendQuotaRequest(useHttps ? Uri.UriSchemeHttps : Uri.UriSchemeHttp, port, csrfToken);
                 if (TryCreateSnapshot(response, out var snapshot))
                 {
                     return snapshot;
@@ -79,11 +81,11 @@ public sealed class AntigravityUsageReader
         }
     }
 
-    private static JsonDocument SendQuotaRequest(int port, string csrfToken)
+    private static JsonDocument SendQuotaRequest(string scheme, int port, string csrfToken)
     {
         using var request = new HttpRequestMessage(
             HttpMethod.Post,
-            $"https://127.0.0.1:{port}{ServicePath}RetrieveUserQuotaSummary");
+            $"{scheme}://127.0.0.1:{port}{ServicePath}RetrieveUserQuotaSummary");
         request.Headers.TryAddWithoutValidation("Connect-Protocol-Version", "1");
         request.Headers.TryAddWithoutValidation("X-Codeium-Csrf-Token", csrfToken);
         request.Content = new StringContent(
