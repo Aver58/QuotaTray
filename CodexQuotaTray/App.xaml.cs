@@ -640,7 +640,7 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        var displayBucket = snapshot.Primary.IsAvailable ? snapshot.Primary : snapshot.Secondary;
+        var displayBucket = QuotaSummary.TrayBucket(_settings.Source, snapshot, _settings.AntigravityTrayPool);
         var reading = (Percent: (int)Math.Round(displayBucket.RemainingPercent), Available: displayBucket.IsAvailable);
         if (_trayReading != reading)
         {
@@ -650,7 +650,7 @@ public partial class App : System.Windows.Application
             oldIcon?.Dispose();
         }
 
-        _trayIcon.Text = QuotaText.Tooltip(snapshot, _settings.TooltipResetWindow, _settings.Source);
+        _trayIcon.Text = QuotaText.Tooltip(snapshot, _settings.TooltipResetWindow, _settings.Source, _settings.AntigravityTrayPool);
     }
 
 }

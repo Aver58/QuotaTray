@@ -6,7 +6,7 @@ namespace CodexQuotaTray;
 
 internal sealed class NativeDetails : IDisposable
 {
-    private const int Header = 38, Footer = 25, RowHeight = 26, Padding = 15;
+    private const int Header = 38, Footer = 25, RowsHeaderHeight = 17, RowHeight = 26, SubrowHeight = 19, Padding = 15;
     private readonly NativeWindow _window;
     private readonly HoverTip _tip = new();
     private readonly ProviderIcons _icons;
@@ -36,7 +36,9 @@ internal sealed class NativeDetails : IDisposable
     private bool Volcano => Source == QuotaSource.VolcengineAgentPlan;
     private bool ShowChart => !Volcano || _bars.Length > 0;
     private int BalanceHeight => Volcano ? (string.IsNullOrEmpty(_snapshot.VolcanoBalanceError) ? 50 : 65) : 0;
-    private float BodyHeight => 17 + _rows.Count * RowHeight + BalanceHeight + (ShowChart ? 145 : 53);
+    private float BodyHeight => RowsHeaderHeight + _rows.Sum(TotalRowHeight) + BalanceHeight + (ShowChart ? 145 : 53);
+
+    private static int TotalRowHeight(QuotaDetailRow row) => RowHeight + (row.Subrows?.Count ?? 0) * SubrowHeight;
 
     internal void Open(QuotaSource source, CodexQuotaSnapshot snapshot, NativeHud? anchor)
     {
@@ -136,8 +138,7 @@ internal sealed class NativeDetails : IDisposable
             var clip = g.Save();
             g.SetClip(new RectangleF(Padding - 1, Header, _width - 2 * Padding + 2, _height - Header - Footer));
             var top = Header - _scroll;
-            DrawRows(g, top);
-            var y = top + 17 + _rows.Count * RowHeight;
+            var y = DrawRows(g, top);
             _balanceError = RectangleF.Empty;
             if (Volcano) DrawBalance(g, y);
             DrawChart(g, y + BalanceHeight);
@@ -160,7 +161,7 @@ internal sealed class NativeDetails : IDisposable
         });
     }
 
-    private void DrawRows(Graphics g, float y)
+    private float DrawRows(Graphics g, float y)
     {
         var xReset = _width - Padding;
         var xLeft = xReset - Math.Min(95, _width * .22f);
@@ -170,23 +171,35 @@ internal sealed class NativeDetails : IDisposable
         RightText(g, "已用", xBar, xUsed, y, 16, Surface.Muted);
         RightText(g, "剩余", xUsed, xLeft, y, 16, Surface.Muted);
         RightText(g, "重置时间", xLeft, xReset, y, 16, Surface.Muted);
-        for (var i = 0; i < _rows.Count; i++)
+        var top = y + RowsHeaderHeight;
+        var barWidth = Math.Max(15, Math.Min(40, _width * .1f));
+        var subrowRight = Math.Min(xReset, Math.Max(xBar, Padding + 134));
+        foreach (var row in _rows)
         {
-            var row = _rows[i];
-            var top = y + 17 + i * RowHeight;
             var color = Surface.Status(row.Fraction);
             using var dot = new SolidBrush(color);
             g.FillEllipse(dot, Padding, top + 10, 6, 6);
-            var barWidth = Math.Max(15, Math.Min(40, _width * .1f));
-            Surface.Text(g, row.Name, new RectangleF(Padding + 12, top, xBar - Padding - 18 - barWidth, RowHeight), 12, Surface.TextColor, true);
-            var slot = new RectangleF(xBar - barWidth, top + 11, barWidth, 4);
-            Surface.Rounded(g, slot, 2, Surface.Divider);
-            if (row.Fraction is > 0 and var value)
-                Surface.Rounded(g, slot with { Width = (float)(barWidth * value) }, 2, color);
+            var nameRight = row.Subrows is null ? xBar - barWidth : xUsed;
+            Surface.Text(g, row.Name, new RectangleF(Padding + 12, top, nameRight - Padding - 18, RowHeight), 12, Surface.TextColor, true);
+            if (row.Subrows is null)
+            {
+                var slot = new RectangleF(xBar - barWidth, top + 11, barWidth, 4);
+                Surface.Rounded(g, slot, 2, Surface.Divider);
+                if (row.Fraction is > 0 and var value)
+                    Surface.Rounded(g, slot with { Width = (float)(barWidth * value) }, 2, color);
+            }
             RightText(g, row.Used, xBar, xUsed, top, RowHeight, Surface.Muted);
             RightText(g, row.Remaining, xUsed, xLeft, top, RowHeight, color, true);
             RightText(g, row.Reset, xLeft, xReset, top, RowHeight, Surface.Muted);
+            top += RowHeight;
+            if (row.Subrows is not { } subrows) continue;
+            foreach (var text in subrows)
+            {
+                RightText(g, text, Padding + 12, subrowRight, top, SubrowHeight, Surface.Muted);
+                top += SubrowHeight;
+            }
         }
+        return top;
     }
 
     private static void RightText(Graphics g, string text, float from, float to, float y, float height, Color color, bool bold = false) =>
@@ -374,11 +387,15 @@ internal sealed class NativeDetails : IDisposable
         }
         if (InsideContent(point))
         {
-            var row = (int)Math.Floor((point.Y - (Header + 17 - _scroll)) / RowHeight);
-            if (row >= 0 && row < _rows.Count && _rows[row].Note is { } note)
+            var top = Header + RowsHeaderHeight - _scroll;
+            foreach (var row in _rows)
             {
-                _tip.Show(_rows[row].Name, note, tipPosition, _dpi, inwardAbove: true);
-                return;
+                if (point.Y >= top && point.Y < top + RowHeight && row.Note is { } note)
+                {
+                    _tip.Show(row.Name, note, tipPosition, _dpi, inwardAbove: true);
+                    return;
+                }
+                top += TotalRowHeight(row);
             }
             if (_balanceError.Contains(point) && _snapshot.VolcanoBalanceError is { } error)
             {

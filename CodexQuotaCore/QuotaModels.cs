@@ -36,6 +36,8 @@ public sealed record CodexQuotaSnapshot(
 )
 {
     public IReadOnlyList<TimedTokenUsage> Last24Hours { get; init; } = Array.Empty<TimedTokenUsage>();
+    // A null entry is an available card that the service reports has no expiry.
+    public IReadOnlyList<DateTimeOffset?> ResetCreditExpirations { get; init; } = Array.Empty<DateTimeOffset?>();
 
     public static CodexQuotaSnapshot Empty(string status, string sourcePath = "") =>
         new(

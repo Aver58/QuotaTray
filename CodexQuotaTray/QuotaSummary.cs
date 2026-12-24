@@ -12,6 +12,8 @@ internal sealed record QuotaSummary(string Value, double? Fraction, string Detai
             ? GetAntigravityReading(snapshot)
             : GetStandardReading(source, snapshot);
         var hasCards = source == QuotaSource.Codex && snapshot.AvailableResetCredits.HasValue;
+        var cardDetails = hasCards ? $"重置卡 {snapshot.AvailableResetCredits} 张" : null;
+        if (hasCards && QuotaText.NextResetCardExpiry(snapshot) is { } expiry) cardDetails += $"\n最近到期 {expiry}";
         var balance = snapshot.VolcanoBalance is { } account
             ? $"可用余额 {account.AvailableBalance:N2} {account.Currency}"
             : null;
@@ -21,7 +23,7 @@ internal sealed record QuotaSummary(string Value, double? Fraction, string Detai
             if (hasCards)
             {
                 var count = snapshot.AvailableResetCredits.GetValueOrDefault();
-                return new($"{count} 张", null, $"剩余 {count} 张重置卡");
+                return new($"{count} 张", null, cardDetails!);
             }
 
             return Unavailable(balance is null ? snapshot.Status : $"{snapshot.Status}\n{balance}");
@@ -34,9 +36,9 @@ internal sealed record QuotaSummary(string Value, double? Fraction, string Detai
         {
             details += $"\n重置 {reset.LocalDateTime:MM/dd HH:mm}";
         }
-        if (hasCards && snapshot.Primary.ResetsAt is null)
+        if (QuotaText.ShowResetCards(snapshot, source))
         {
-            details += $"\n重置卡 {snapshot.AvailableResetCredits} 张";
+            details += $"\n{cardDetails}";
         }
         if (balance is not null)
         {
@@ -64,19 +66,39 @@ internal sealed record QuotaSummary(string Value, double? Fraction, string Detai
             : (snapshot.Monthly, "月额度");
     }
 
-    private static (QuotaBucket Bucket, string Label) GetAntigravityReading(CodexQuotaSnapshot snapshot)
+    // Setting options, indexed by AntigravityPool.
+    internal static readonly string[] AntigravityPoolOptions =
+        ["自动（最低）", "Gemini 5 小时", "Gemini 周", "Claude+GPT 5 小时", "Claude+GPT 周"];
+
+    // The bucket drawn on the taskbar tray icon.
+    internal static QuotaBucket TrayBucket(QuotaSource source, CodexQuotaSnapshot snapshot,
+        AntigravityPool pool = AntigravityPool.Lowest) =>
+        source == QuotaSource.Antigravity
+            ? GetAntigravityReading(snapshot, pool).Bucket
+            : snapshot.Primary.IsAvailable ? snapshot.Primary : snapshot.Secondary;
+
+    internal static (QuotaBucket Bucket, string Label) GetAntigravityReading(CodexQuotaSnapshot snapshot,
+        AntigravityPool pool = AntigravityPool.Lowest)
     {
-        // The two pools are independent. Show the lower remaining percentage within the same window.
         (QuotaBucket Bucket, string Label)[] buckets =
         [
             (snapshot.Primary, "Gemini 5 小时额度"),
-            (snapshot.Daily, "Claude + GPT 5 小时额度"),
             (snapshot.Secondary, "Gemini 周额度"),
+            (snapshot.Daily, "Claude + GPT 5 小时额度"),
             (snapshot.Monthly, "Claude + GPT 周额度")
         ];
-        return buckets.Where(reading => reading.Bucket.IsAvailable)
-            .OrderBy(reading => reading.Bucket.WindowMinutes)
-            .ThenBy(reading => reading.Bucket.RemainingPercent)
+        // A pinned pool wins while it is readable; otherwise fall back to the automatic choice.
+        if (pool != AntigravityPool.Lowest && buckets[(int)pool - 1] is var pinned &&
+            pinned.Bucket.IsAvailable && double.IsFinite(pinned.Bucket.RemainingPercent))
+        {
+            return pinned;
+        }
+
+        // Gemini and Claude + GPT each have a 5-hour and a weekly pool; any empty pool blocks that model
+        // group, so show the pool with the least remaining quota. Ties prefer the shorter window.
+        return buckets.Where(reading => reading.Bucket.IsAvailable && double.IsFinite(reading.Bucket.RemainingPercent))
+            .OrderBy(reading => reading.Bucket.RemainingPercent)
+            .ThenBy(reading => reading.Bucket.WindowMinutes)
             .FirstOrDefault(buckets[0]);
     }
 }

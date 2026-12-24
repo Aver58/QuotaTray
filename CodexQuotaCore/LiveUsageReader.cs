@@ -6,6 +6,7 @@ namespace CodexQuotaCore;
 internal sealed class LiveUsageReader
 {
     internal const string UsageEndpoint = "https://chatgpt.com/backend-api/wham/usage";
+    private const string ResetCreditsEndpoint = "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits";
 
     private static readonly HttpClient HttpClient = new()
     {
@@ -24,12 +25,7 @@ internal sealed class LiveUsageReader
         try
         {
             var auth = ReadAuth();
-            using var request = new HttpRequestMessage(HttpMethod.Get, UsageEndpoint);
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auth.AccessToken);
-            request.Headers.TryAddWithoutValidation("ChatGPT-Account-Id", auth.AccountId);
-            request.Headers.UserAgent.ParseAdd("CodexQuotaTray/1.0");
-
-            using var response = HttpClient.Send(request);
+            using var response = SendGet(auth, UsageEndpoint);
             if (!response.IsSuccessStatusCode)
             {
                 return LiveUsageResult.Failed($"实时额度请求返回 HTTP {(int)response.StatusCode}。");
@@ -37,20 +33,77 @@ internal sealed class LiveUsageReader
 
             using var document = JsonDocument.Parse(response.Content.ReadAsStream());
             var buckets = ReadBuckets(document.RootElement);
+            var retrievedAt = DateTimeOffset.UtcNow;
             var availableResetCredits = ReadAvailableResetCredits(document.RootElement);
+            var expirations = Array.Empty<DateTimeOffset?>();
+            if (availableResetCredits is > 0)
+            {
+                var details = ReadResetCreditDetails(auth);
+                availableResetCredits = details.AvailableCount ?? availableResetCredits;
+                expirations = details.Expirations;
+            }
             return new LiveUsageResult(
                 true,
-                DateTimeOffset.UtcNow,
+                retrievedAt,
                 buckets,
                 availableResetCredits,
                 UsageEndpoint,
                 "Codex 实时额度。"
-            );
+            ) { ResetCreditExpirations = expirations };
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException or InvalidOperationException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException or InvalidOperationException or OperationCanceledException)
         {
             return LiveUsageResult.Failed($"暂时无法获取实时额度。{ex.Message}");
         }
+    }
+
+    private static HttpResponseMessage SendGet(AuthInfo auth, string endpoint, CancellationToken token = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auth.AccessToken);
+        request.Headers.TryAddWithoutValidation("ChatGPT-Account-Id", auth.AccountId);
+        request.Headers.UserAgent.ParseAdd("CodexQuotaTray/1.0");
+        return HttpClient.Send(request, token);
+    }
+
+    private static (int? AvailableCount, DateTimeOffset?[] Expirations) ReadResetCreditDetails(AuthInfo auth)
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var response = SendGet(auth, ResetCreditsEndpoint, timeout.Token);
+            if (response.IsSuccessStatusCode)
+            {
+                using var document = JsonDocument.Parse(response.Content.ReadAsStream());
+                return ParseResetCreditDetails(document.RootElement);
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException or OperationCanceledException)
+        {
+            // The detail request is optional. The usage response still supplies the count and quota.
+        }
+
+        return (null, Array.Empty<DateTimeOffset?>());
+    }
+
+    private static (int? AvailableCount, DateTimeOffset?[] Expirations) ParseResetCreditDetails(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object) return (null, Array.Empty<DateTimeOffset?>());
+
+        var count = ReadResetCreditCount(root);
+        var expirations = new List<DateTimeOffset?>();
+        if (root.TryGetProperty("credits", out var credits) && credits.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var credit in credits.EnumerateArray())
+            {
+                if (credit.ValueKind != JsonValueKind.Object || ReadString(credit, "status") != "available" ||
+                    !credit.TryGetProperty("expires_at", out var expiry)) continue;
+
+                if (expiry.ValueKind == JsonValueKind.Null) expirations.Add(null);
+                else if (expiry.ValueKind == JsonValueKind.String && expiry.TryGetDateTimeOffset(out var date)) expirations.Add(date);
+            }
+        }
+        return (count, expirations.ToArray());
     }
 
     private AuthInfo ReadAuth()
@@ -88,15 +141,15 @@ internal sealed class LiveUsageReader
 
     private static int? ReadAvailableResetCredits(JsonElement root)
     {
-        if (!root.TryGetProperty("rate_limit_reset_credits", out var resetCredits) ||
-            resetCredits.ValueKind != JsonValueKind.Object ||
-            !resetCredits.TryGetProperty("available_count", out var availableCount))
-        {
-            return null;
-        }
-
-        return Math.Max(0, (int)ReadInt64(availableCount));
+        return root.TryGetProperty("rate_limit_reset_credits", out var resetCredits) && resetCredits.ValueKind == JsonValueKind.Object
+            ? ReadResetCreditCount(resetCredits)
+            : null;
     }
+
+    private static int? ReadResetCreditCount(JsonElement credits) =>
+        credits.TryGetProperty("available_count", out var count) && count.ValueKind is JsonValueKind.Number or JsonValueKind.String
+            ? (int)Math.Clamp(ReadInt64(count), 0, int.MaxValue)
+            : null;
 
     private static void AddWindow(JsonElement rateLimit, string name, ICollection<QuotaBucket> buckets)
     {
@@ -161,6 +214,8 @@ internal sealed record LiveUsageResult(
     string Status
 )
 {
+    public DateTimeOffset?[] ResetCreditExpirations { get; init; } = Array.Empty<DateTimeOffset?>();
+
     public static LiveUsageResult Failed(string status) =>
         new(false, null, Array.Empty<QuotaBucket>(), null, string.Empty, status);
 }

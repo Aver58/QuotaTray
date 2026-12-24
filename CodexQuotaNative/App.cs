@@ -166,7 +166,7 @@ internal sealed partial class App : IDisposable
 
     private void UpdateTrayIcon(CodexQuotaSnapshot snapshot)
     {
-        var displayBucket = snapshot.Primary.IsAvailable ? snapshot.Primary : snapshot.Secondary;
+        var displayBucket = QuotaSummary.TrayBucket(_settings.Source, snapshot, _settings.AntigravityTrayPool);
         var reading = (Percent: (int)Math.Round(displayBucket.RemainingPercent), Available: displayBucket.IsAvailable);
         var icon = _trayIcon;
         if (icon is null || _trayReading != reading) icon = TrayIconFactory.Create(reading.Percent, reading.Available);
@@ -174,7 +174,7 @@ internal sealed partial class App : IDisposable
         data.Flags = 1 | 2 | 4;
         data.Callback = TrayMessage;
         data.Icon = icon.Handle;
-        data.Tip = QuotaText.Tooltip(snapshot, _settings.TooltipResetWindow, _settings.Source);
+        data.Tip = QuotaText.Tooltip(snapshot, _settings.TooltipResetWindow, _settings.Source, _settings.AntigravityTrayPool);
         if (Win32.NotifyIcon(_trayAdded ? 1u : 0u, ref data))
         {
             if (icon != _trayIcon) _trayIcon?.Dispose();

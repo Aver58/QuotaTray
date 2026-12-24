@@ -102,8 +102,14 @@
                                 <TextBlock Style="{StaticResource Hint}" FontSize="12" Margin="0,6,0,0" Text="Secret 由当前 Windows 用户加密保存在本机。"/>
                             </StackPanel>
                         </StackPanel>
-                        <TextBlock Margin="0,14,0,0" Style="{StaticResource Hint}" Visibility="{Binding IsChecked, ElementName=AntigravitySource, Converter={StaticResource VisibleWhen}}"
-                                   Text="登录并运行本机 Antigravity 桌面端即可查看额度。近 7 天用量来自本机会话记录。"/>
+                        <StackPanel Margin="0,14,0,0" Visibility="{Binding IsChecked, ElementName=AntigravitySource, Converter={StaticResource VisibleWhen}}">
+                            <TextBlock Style="{StaticResource Hint}" Text="登录并运行本机 Antigravity 桌面端即可查看额度。近 7 天用量来自本机会话记录。"/>
+                            <DockPanel LastChildFill="False" Margin="0,10,0,0">
+                                <Label Content="任务栏显示的额度池" Target="{Binding ElementName=AntigravityPoolCombo}" Padding="0" VerticalAlignment="Center"/>
+                                <ComboBox DockPanel.Dock="Right" x:Name="AntigravityPoolCombo" Width="150" Height="32" VerticalContentAlignment="Center" Padding="8,2"/>
+                            </DockPanel>
+                            <TextBlock Style="{StaticResource Hint}" FontSize="12" Margin="0,6,0,0" Text="选“自动”时显示剩余最少的额度池；固定的额度池读不到时也会改用自动。"/>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource Card}" Margin="0,10,0,0">

@@ -93,7 +93,8 @@ public sealed class CodexQuotaReader
             status
         )
         {
-            Last24Hours = latest is null ? Array.Empty<TimedTokenUsage>() : recent.GetIntervals()
+            Last24Hours = latest is null ? Array.Empty<TimedTokenUsage>() : recent.GetIntervals(),
+            ResetCreditExpirations = liveUsage.ResetCreditExpirations
         };
     }
 

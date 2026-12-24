@@ -94,16 +94,28 @@ internal static class Surface
     }
 
     internal static void Text(Graphics g, string? text, RectangleF rect, float size, Color color,
-        bool bold = false, StringAlignment align = StringAlignment.Near, bool wrap = false)
+        bool bold = false, StringAlignment align = StringAlignment.Near, bool wrap = false, bool fitWidth = false)
     {
         if (string.IsNullOrEmpty(text) || rect.Width <= 0 || rect.Height <= 0) return;
         using var font = new Font("Segoe UI", size, bold ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel);
         using var brush = new SolidBrush(color);
-        using var format = new StringFormat
+        using var format = fitWidth ? StringFormat.GenericTypographic : new StringFormat();
+        format.Alignment = align;
+        format.LineAlignment = wrap ? StringAlignment.Near : StringAlignment.Center;
+        format.Trimming = fitWidth ? StringTrimming.None : StringTrimming.EllipsisCharacter;
+        format.FormatFlags = (format.FormatFlags & ~(StringFormatFlags.NoClip | StringFormatFlags.LineLimit)) |
+            (wrap ? 0 : StringFormatFlags.NoWrap);
+        if (fitWidth)
         {
-            Alignment = align, LineAlignment = wrap ? StringAlignment.Near : StringAlignment.Center,
-            Trimming = StringTrimming.EllipsisCharacter, FormatFlags = wrap ? 0 : StringFormatFlags.NoWrap
-        };
+            var available = Math.Max(1, rect.Width - 2);
+            var measured = g.MeasureString(text, font, PointF.Empty, format).Width;
+            if (measured > available)
+            {
+                using var fitted = new Font(font.Name, size * available / measured, font.Style, font.Unit);
+                g.DrawString(text, fitted, brush, rect, format);
+                return;
+            }
+        }
         g.DrawString(text, font, brush, rect, format);
     }
 

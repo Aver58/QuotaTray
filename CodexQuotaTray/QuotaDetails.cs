@@ -4,7 +4,8 @@ namespace CodexQuotaTray;
 
 internal readonly record struct TokenChartBar(string Period, string? Tick, long Tokens);
 
-internal sealed record QuotaDetailRow(string Name, string Used, string Remaining, string Reset, double? Fraction, string? Note)
+internal sealed record QuotaDetailRow(string Name, string Used, string Remaining, string Reset, double? Fraction,
+    string? Note, IReadOnlyList<string>? Subrows = null)
 {
     internal static QuotaDetailRow For(string name, QuotaBucket bucket)
     {
@@ -34,10 +35,12 @@ internal static class QuotaDetails
         }
 
         var rows = new List<QuotaDetailRow>(4);
-        if (source == QuotaSource.Codex && snapshot.Primary.ResetsAt is null && snapshot.AvailableResetCredits is int cards)
-            rows.Add(new("重置卡", "—", $"{cards} 张", "—", null, null));
-        else if (snapshot.Primary.IsAvailable)
+        var showCards = QuotaText.ShowResetCards(snapshot, source);
+        if (snapshot.Primary.IsAvailable && (!showCards || snapshot.Primary.ResetsAt is not null))
             rows.Add(QuotaDetailRow.For("5 小时额度", snapshot.Primary));
+        if (showCards)
+            rows.Add(new("重置卡", "", $"{snapshot.AvailableResetCredits} 张", "", null, null,
+                QuotaText.ResetCardExpiryRows(snapshot)));
         if (snapshot.Secondary.IsAvailable || rows.Count == 0)
             rows.Add(QuotaDetailRow.For("周额度", snapshot.Secondary));
         if (source == QuotaSource.VolcengineAgentPlan)

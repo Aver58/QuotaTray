@@ -168,7 +168,7 @@ internal sealed class NativeHud : IDisposable
             bounds = new(row.X + 1, Side == HudEdge.Top ? row.Bottom - 26 : row.Top + 1, row.Width - 2, 25);
         else
             bounds = new(Side == HudEdge.Left ? row.Left + 38 : row.Left + 3, row.Top, row.Width - 41, row.Height);
-        Surface.Text(graphics, value, bounds, value.Length > 4 ? 16 : 20, color, align: StringAlignment.Center);
+        Surface.Text(graphics, value, bounds, 20, color, align: StringAlignment.Center, fitWidth: true);
     }
 
     private int Hit(Point screen)

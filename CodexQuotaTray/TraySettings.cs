@@ -20,6 +20,16 @@ internal enum ResetTimeWindow
     Week
 }
 
+// Which Antigravity pool the taskbar tray icon shows. Lowest picks the pool with the least remaining quota.
+internal enum AntigravityPool
+{
+    Lowest,
+    GeminiFiveHour,
+    GeminiWeek,
+    ClaudeGptFiveHour,
+    ClaudeGptWeek
+}
+
 internal sealed record TraySettings(
     int RefreshSeconds,
     string? CodexHome,
@@ -28,7 +38,8 @@ internal sealed record TraySettings(
     string? VolcengineSecretAccessKey,
     ResetTimeWindow TooltipResetWindow,
     bool AutomaticUpdates = true,
-    bool AlwaysOnTop = true)
+    bool AlwaysOnTop = true,
+    AntigravityPool AntigravityTrayPool = AntigravityPool.Lowest)
 {
     public bool HasVolcengineCredentials =>
         !string.IsNullOrWhiteSpace(VolcengineAccessKeyId) && !string.IsNullOrWhiteSpace(VolcengineSecretAccessKey);
@@ -64,6 +75,9 @@ internal sealed record TraySettings(
             var tooltipResetWindow = Enum.TryParse<ResetTimeWindow>(dto?.TooltipResetWindow, true, out var parsedResetWindow)
                 ? parsedResetWindow
                 : ResetTimeWindow.Week;
+            var antigravityPool = Enum.TryParse<AntigravityPool>(dto?.AntigravityTrayPool, true, out var parsedPool) && Enum.IsDefined(parsedPool)
+                ? parsedPool
+                : AntigravityPool.Lowest;
             return new TraySettings(
                 Math.Clamp(dto?.RefreshSeconds ?? 15, 3, 3600),
                 string.IsNullOrWhiteSpace(dto?.CodexHome) ? null : dto.CodexHome,
@@ -72,7 +86,8 @@ internal sealed record TraySettings(
                 userProfile ? Unprotect(dto?.ProtectedVolcengineSecret) : null,
                 tooltipResetWindow,
                 dto?.AutomaticUpdates ?? true,
-                dto?.AlwaysOnTop ?? true);
+                dto?.AlwaysOnTop ?? true,
+                antigravityPool);
         }
         catch
         {
@@ -92,6 +107,7 @@ internal sealed record TraySettings(
             AutomaticUpdates = AutomaticUpdates,
             AlwaysOnTop = AlwaysOnTop,
             TooltipResetWindow = TooltipResetWindow.ToString(),
+            AntigravityTrayPool = AntigravityTrayPool.ToString(),
             VolcengineAccessKeyId = VolcengineAccessKeyId,
             ProtectedVolcengineSecret = Protect(VolcengineSecretAccessKey)
         };
@@ -224,6 +240,7 @@ internal sealed record TraySettings(
         public bool? AutomaticUpdates { get; set; }
         public bool? AlwaysOnTop { get; set; }
         public string? TooltipResetWindow { get; set; }
+        public string? AntigravityTrayPool { get; set; }
         public string? VolcengineAccessKeyId { get; set; }
         public string? ProtectedVolcengineSecret { get; set; }
     }

@@ -42,7 +42,7 @@ public partial class QuotaWindow : Window
         QuotaHeading.Text = source == QuotaSource.VolcengineAgentPlan ? "Agent Plan · AFP" : "额度";
         QuotaRows.ItemsSource = QuotaDetails.Rows(snapshot, source).Select(row => new QuotaRow(
             row.Name, row.Used, row.Remaining, row.Reset, row.Fraction.GetValueOrDefault(),
-            ProviderAppearance.StatusBrush(row.Fraction), row.Note)).ToArray();
+            ProviderAppearance.StatusBrush(row.Fraction), row.Note, row.Subrows)).ToArray();
 
         var volcano = source == QuotaSource.VolcengineAgentPlan;
         VolcanoBalancePanel.Visibility = volcano ? Visibility.Visible : Visibility.Collapsed;
@@ -125,5 +125,5 @@ public partial class QuotaWindow : Window
 
     private sealed record QuotaRow(
         string Name, string Used, string Remaining, string Reset, double RemainingFraction,
-        SolidColorBrush Tone, string? Note);
+        SolidColorBrush Tone, string? Note, IReadOnlyList<string>? Subrows);
 }

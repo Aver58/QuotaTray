@@ -96,7 +96,11 @@
                     <ItemsControl x:Name="QuotaRows">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Grid MinHeight="26" ToolTip="{Binding Note}">
+                                <Grid ToolTip="{Binding Note}">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="26"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="52"/>
@@ -113,7 +117,8 @@
                                                  HorizontalAlignment="Left" VerticalAlignment="Center"/>
                                         <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center"
                                                    FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                        <Grid Grid.Column="2" Height="4" Margin="4,0,0,0" VerticalAlignment="Center">
+                                        <Grid x:Name="ProgressTrack" Grid.Column="2" Height="4" Margin="4,0,0,0"
+                                              VerticalAlignment="Center" Visibility="Collapsed">
                                             <Border Background="#2B3340" CornerRadius="2"/>
                                             <Border Background="{Binding Tone}" CornerRadius="2">
                                                 <Border.RenderTransform>
@@ -127,7 +132,20 @@
                                                TextAlignment="Right" VerticalAlignment="Center" FontWeight="SemiBold"
                                                TextTrimming="CharacterEllipsis"/>
                                     <TextBlock Grid.Column="3" Text="{Binding Reset}" TextAlignment="Right" Style="{StaticResource Subtle}"/>
+                                    <ItemsControl Grid.Row="1" ItemsSource="{Binding Subrows}" Margin="12,0,5,0">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding}" Style="{StaticResource Subtle}" MinHeight="19"
+                                                           TextAlignment="Right" TextTrimming="CharacterEllipsis"/>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
                                 </Grid>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding Subrows}" Value="{x:Null}">
+                                        <Setter TargetName="ProgressTrack" Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>

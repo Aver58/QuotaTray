@@ -19,6 +19,7 @@ internal sealed class NativeSettings : IDisposable
     private readonly nint[] _sourceButtons = new nint[3];
     private readonly nint[] _keyFields;
     private readonly nint _intro, _homeLabel, _home, _replace, _access, _secret, _interval, _reset, _error, _save, _cancel;
+    private readonly nint _poolLabel, _pool;
     private QuotaSource _selected;
     private bool _finished, _replacing;
     private TraySettings? _result;
@@ -55,6 +56,10 @@ internal sealed class NativeSettings : IDisposable
         Win32.SendMessage(_secret, 0xCC, 0x25CF, 0);
         var notice = Control("STATIC", "Secret 由当前 Windows 用户加密保存在本机。", 21, 327, 458, 18);
         _keyFields = [idLabel, _access, secretLabel, _secret, notice];
+        _poolLabel = Control("STATIC", "任务栏显示的额度池", 21, 183, 245, 22);
+        _pool = Control("COMBOBOX", "", 324, 180, 154, 170, 0x0003 | Win32.TabStop | Win32.VerticalScroll);
+        foreach (var option in QuotaSummary.AntigravityPoolOptions) Win32.SendText(_pool, 0x0143, 0, option);
+        Win32.SendMessage(_pool, 0x014E, (nuint)settings.AntigravityTrayPool, 0);
 
         _intervalLabel = Control("STATIC", "刷新间隔（秒）", 21, 0, 245, 22);
         _interval = Edit(settings.RefreshSeconds.ToString(CultureInfo.InvariantCulture), 386, 0, 92, 28, EditNumber);
@@ -131,6 +136,7 @@ internal sealed class NativeSettings : IDisposable
     {
         var volcano = _selected == QuotaSource.VolcengineAgentPlan;
         var codex = _selected == QuotaSource.Codex;
+        var antigravity = _selected == QuotaSource.Antigravity;
         var showKeys = volcano && _replacing;
         Win32.SetText(_intro, _selected switch
         {
@@ -148,8 +154,10 @@ internal sealed class NativeSettings : IDisposable
             Win32.SetText(_replace, text);
         }
         foreach (var control in _keyFields) Win32.ShowWindow(control, showKeys ? 5 : 0);
+        Win32.ShowWindow(_poolLabel, antigravity ? 5 : 0);
+        Win32.ShowWindow(_pool, antigravity ? 5 : 0);
 
-        var top = showKeys ? 359 : codex ? 242 : volcano ? 213 : 180;
+        var top = showKeys ? 359 : codex ? 242 : volcano ? 213 : 222;
         Move(_intervalLabel, 21, top + 3, 245, 22);
         Move(_interval, 386, top, 92, 28);
         Move(_resetLabel, 21, top + 42, 245, 22);
@@ -250,7 +258,10 @@ internal sealed class NativeSettings : IDisposable
         {
             Source = _selected, RefreshSeconds = seconds,
             CodexHome = home.Length == 0 ? null : home,
-            TooltipResetWindow = Win32.SendMessage(_reset, 0x0147, 0, 0) == 1 ? ResetTimeWindow.Week : ResetTimeWindow.FiveHour
+            TooltipResetWindow = Win32.SendMessage(_reset, 0x0147, 0, 0) == 1 ? ResetTimeWindow.Week : ResetTimeWindow.FiveHour,
+            AntigravityTrayPool = Win32.SendMessage(_pool, 0x0147, 0, 0) is var pool && pool is >= 0 and <= 4
+                ? (AntigravityPool)(int)pool
+                : AntigravityPool.Lowest
         };
         if (_selected == QuotaSource.VolcengineAgentPlan && _replacing)
         {

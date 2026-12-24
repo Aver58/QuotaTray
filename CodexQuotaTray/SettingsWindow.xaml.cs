@@ -17,6 +17,8 @@ public partial class SettingsWindow : Window
         AntigravitySource.IsChecked = settings.Source == QuotaSource.Antigravity;
         RefreshSecondsBox.Text = settings.RefreshSeconds.ToString(CultureInfo.InvariantCulture);
         TooltipResetWindowCombo.SelectedIndex = settings.TooltipResetWindow == ResetTimeWindow.Week ? 1 : 0;
+        AntigravityPoolCombo.ItemsSource = QuotaSummary.AntigravityPoolOptions;
+        AntigravityPoolCombo.SelectedIndex = (int)settings.AntigravityTrayPool;
         CodexHomeBox.Text = settings.CodexHome ?? string.Empty;
         var hasKeys = settings.HasVolcengineCredentials;
         ReplaceKeys.Visibility = hasKeys ? Visibility.Visible : Visibility.Collapsed;
@@ -43,6 +45,9 @@ public partial class SettingsWindow : Window
             Source = source,
             RefreshSeconds = seconds,
             TooltipResetWindow = TooltipResetWindowCombo.SelectedIndex == 1 ? ResetTimeWindow.Week : ResetTimeWindow.FiveHour,
+            AntigravityTrayPool = AntigravityPoolCombo.SelectedIndex is >= 0 and <= 4
+                ? (AntigravityPool)AntigravityPoolCombo.SelectedIndex
+                : AntigravityPool.Lowest,
             CodexHome = string.IsNullOrWhiteSpace(CodexHomeBox.Text) ? null : CodexHomeBox.Text.Trim()
         };
         if (source == QuotaSource.VolcengineAgentPlan && ReplaceKeys.IsChecked == true)
