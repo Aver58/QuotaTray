@@ -214,9 +214,20 @@ public partial class App : System.Windows.Application
                 item.ToolTipText = $"{release.Tag} 上次安装失败，点击可重试。";
                 return;
             }
+            var progress = new Progress<UpdateProgress>(p =>
+            {
+                item.Text = p.Stage switch
+                {
+                    UpdateStage.Downloading when p.Fraction is { } f => $"正在下载 {p.Tag} · {f * 100:0}%",
+                    UpdateStage.Downloading => $"正在下载 {p.Tag}…",
+                    UpdateStage.Verifying => $"正在校验 {p.Tag}…",
+                    UpdateStage.Installing => $"正在安装 {p.Tag}…",
+                    _ => "正在检查更新…"
+                };
+            });
             item.Text = $"正在下载 {release.Tag}…";
             if (await ReleaseUpdater.Install(release,
-                () => !_editingSettings && (manual || _settings.AutomaticUpdates), _exit.Token))
+                () => !_editingSettings && (manual || _settings.AutomaticUpdates), _exit.Token, progress))
             {
                 Shutdown();
             }

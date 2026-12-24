@@ -11,6 +11,21 @@ namespace CodexQuotaTray;
 
 internal sealed record ReleasePackage(Version Version, string Tag, string AssetName, string Digest, long Size);
 
+internal enum UpdateStage
+{
+    Checking,
+    Downloading,
+    Verifying,
+    Installing
+}
+
+internal sealed record UpdateProgress(UpdateStage Stage, string? Tag = null, long? BytesReceived = null, long? TotalBytes = null)
+{
+    internal double? Fraction => TotalBytes is > 0 && BytesReceived is >= 0
+        ? Math.Clamp((double)BytesReceived.Value / TotalBytes.Value, 0, 1)
+        : null;
+}
+
 internal static class ReleaseUpdater
 {
     private static readonly HttpClient Feed = new(new HttpClientHandler
@@ -54,7 +69,8 @@ internal static class ReleaseUpdater
     }
 
     // Returns true only after the helper has opened a handle to this process and is waiting for it to exit.
-    public static async Task<bool> Install(ReleasePackage release, Func<bool> canRestart, CancellationToken token)
+    public static async Task<bool> Install(ReleasePackage release, Func<bool> canRestart, CancellationToken token,
+        IProgress<UpdateProgress>? progress = null)
     {
         var target = Environment.ProcessPath!;
         var folder = Path.GetDirectoryName(target)!;
@@ -68,12 +84,15 @@ internal static class ReleaseUpdater
         var handedOff = false;
         try
         {
-            await DownloadPackage(release, zip, token);
+            progress?.Report(new UpdateProgress(UpdateStage.Downloading, release.Tag, 0, release.Size));
+            await DownloadPackage(release, zip, token, progress);
+            progress?.Report(new UpdateProgress(UpdateStage.Verifying, release.Tag, release.Size, release.Size));
             await Task.Run(() => ExtractVerified(zip, payload, release), token);
             File.Delete(zip);
             token.ThrowIfCancellationRequested();
             if (!canRestart()) return false;
 
+            progress?.Report(new UpdateProgress(UpdateStage.Installing, release.Tag, release.Size, release.Size));
             var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,
                 @"WindowsPowerShell\v1.0\powershell.exe"))
             { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = folder };
@@ -115,7 +134,8 @@ internal static class ReleaseUpdater
             throw new InvalidDataException("程序版本与 Release 标签不一致。");
     }
 
-    private static async Task DownloadPackage(ReleasePackage release, string destination, CancellationToken token)
+    private static async Task DownloadPackage(ReleasePackage release, string destination, CancellationToken token,
+        IProgress<UpdateProgress>? progress)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromMinutes(10));
@@ -127,11 +147,20 @@ internal static class ReleaseUpdater
         using var source = await response.Content.ReadAsStreamAsync(timeout.Token);
         using var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true);
         var buffer = new byte[81920];
+        long totalRead = 0;
+        var lastReport = Environment.TickCount64;
         int read;
         while ((read = await source.ReadAsync(buffer, timeout.Token)) > 0)
         {
             if (output.Position + read > release.Size) throw new InvalidDataException("更新包超出清单大小。");
             await output.WriteAsync(buffer.AsMemory(0, read), timeout.Token);
+            totalRead += read;
+            var now = Environment.TickCount64;
+            if (progress is not null && (now - lastReport >= 60 || totalRead >= release.Size))
+            {
+                lastReport = now;
+                progress.Report(new UpdateProgress(UpdateStage.Downloading, release.Tag, totalRead, release.Size));
+            }
         }
     }
 }

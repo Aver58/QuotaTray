@@ -14,7 +14,9 @@ internal sealed partial class App : IDisposable
     private readonly ProviderIcons _icons = new();
     private readonly NativeHud _hud;
     private readonly NativeDetails _details;
+    private readonly NativeUpdateWindow _updateWindow = new();
     private readonly CancellationTokenSource _exit = new();
+    private CancellationTokenSource? _updateCancel;
     private readonly MessageContext _context;
     private readonly uint _taskbarCreated = Win32.RegisterMessage("TaskbarCreated");
     private readonly StartupShortcut _startup = new(
@@ -38,6 +40,8 @@ internal sealed partial class App : IDisposable
         _hud.DetailsRequested += source => ShowDetails(source, _hud);
         _hud.TopmostRequested += ToggleTopmost;
         _details.Hidden += () => _hud.SetDetailsOpen(false);
+        _updateWindow.CancelRequested += CancelUpdate;
+        _updateWindow.RetryRequested += () => CheckForUpdate(manual: true);
     }
 
     [STAThread]
@@ -140,7 +144,7 @@ internal sealed partial class App : IDisposable
         menu.Add(9, "开机启动", startsWithWindows);
         menu.Add(4, "设置");
         menu.Separator();
-        menu.Add(5, _updateStatus ?? $"检查更新 · v{ReleaseUpdater.Current}", enabled: !_checkingUpdate);
+        menu.Add(5, _updateStatus ?? $"检查更新 · v{ReleaseUpdater.Current}");
         menu.Add(6, "自动更新", _settings.AutomaticUpdates);
         menu.Add(7, "图标来源与许可");
         menu.Add(8, "退出");
@@ -273,36 +277,72 @@ internal sealed partial class App : IDisposable
         ShowDetails(source);
     }
 
+    private void CancelUpdate()
+    {
+        _updateCancel?.Cancel();
+        _updateWindow.Hide();
+    }
+
     private async void CheckForUpdate(bool manual)
     {
-        if (_checkingUpdate || _stopping || (!manual && (!_settings.AutomaticUpdates || _editingSettings))) return;
+        if (_checkingUpdate)
+        {
+            if (manual) _updateWindow.ShowIfHidden();
+            return;
+        }
+        if (_stopping || (!manual && (!_settings.AutomaticUpdates || _editingSettings))) return;
         _checkingUpdate = true;
+        _updateCancel?.Dispose();
+        _updateCancel = CancellationTokenSource.CreateLinkedTokenSource(_exit.Token);
+        var token = _updateCancel.Token;
+        var initial = new UpdateProgress(UpdateStage.Checking);
         _updateStatus = "正在检查更新…";
+        _updateWindow.ShowProgress(initial, showWindow: manual);
+        var progress = new Progress<UpdateProgress>(p =>
+        {
+            _updateStatus = p.Stage switch
+            {
+                UpdateStage.Downloading when p.Fraction is { } f => $"正在下载 {p.Tag} · {f * 100:0}%",
+                UpdateStage.Downloading => $"正在下载 {p.Tag}…",
+                UpdateStage.Verifying => $"正在校验 {p.Tag}…",
+                UpdateStage.Installing => $"正在安装 {p.Tag}…",
+                _ => "正在检查更新…"
+            };
+            _updateWindow.ShowProgress(p, showWindow: false);
+        });
         try
         {
-            var version = await ReleaseUpdater.FindNewRelease(_exit.Token);
+            var version = await ReleaseUpdater.FindNewRelease(token);
             if (version is null)
             {
-                if (manual) Win32.MessageBox(_receiver.Handle, $"当前已是最新稳定版 v{ReleaseUpdater.Current}。", "检查更新", 0x40);
+                if (manual || _updateWindow.IsVisible) _updateWindow.ShowUpToDate();
                 return;
             }
             if (!manual && File.Exists(ReleaseUpdater.FailureFile) && File.ReadAllText(ReleaseUpdater.FailureFile) == version.Tag)
             {
                 _updateStatus = $"检查更新 · {version.Tag} 可重试";
+                if (_updateWindow.IsVisible) _updateWindow.ShowError($"{version.Tag} 上次安装失败，点击重试可再次尝试。");
                 return;
             }
-            _updateStatus = $"正在下载 {version.Tag}…";
-            if (await ReleaseUpdater.Install(version, () => !_editingSettings && (manual || _settings.AutomaticUpdates), _exit.Token))
+            if (await ReleaseUpdater.Install(version, () => !_editingSettings && (manual || _settings.AutomaticUpdates), token, progress))
                 Stop();
+            else if (_updateWindow.IsVisible)
+                _updateWindow.Hide();
         }
-        catch (OperationCanceledException) when (_exit.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            _updateWindow.Hide();
+        }
         catch (Exception ex)
         {
-            if (manual && !_exit.IsCancellationRequested) Win32.Error(_receiver.Handle, ex.Message, "更新未完成");
+            if ((manual || _updateWindow.IsVisible) && !_exit.IsCancellationRequested)
+                _updateWindow.ShowError(ex.Message);
         }
         finally
         {
             _checkingUpdate = false;
+            _updateCancel?.Dispose();
+            _updateCancel = null;
             if (_updateStatus?.StartsWith("检查更新", StringComparison.Ordinal) != true) _updateStatus = null;
         }
     }
@@ -359,6 +399,8 @@ internal sealed partial class App : IDisposable
             Win32.NotifyIcon(2, ref data);
         }
         _trayIcon?.Dispose();
+        _updateCancel?.Dispose();
+        _updateWindow.Dispose();
         _details.Dispose();
         _hud.Dispose();
         _icons.Dispose();
