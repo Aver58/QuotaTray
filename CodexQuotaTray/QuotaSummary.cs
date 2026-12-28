@@ -6,10 +6,10 @@ internal sealed record QuotaSummary(string Value, double? Fraction, string Detai
 {
     internal static QuotaSummary Unavailable(string details) => new("—", null, details);
 
-    internal static QuotaSummary FromSnapshot(QuotaSource source, CodexQuotaSnapshot snapshot)
+    internal static QuotaSummary FromSnapshot(QuotaSource source, CodexQuotaSnapshot snapshot, AntigravityPool antigravityPool)
     {
         var (bucket, label) = source == QuotaSource.Antigravity
-            ? GetAntigravityReading(snapshot)
+            ? GetAntigravityReading(snapshot, antigravityPool)
             : GetStandardReading(source, snapshot);
         var hasCards = source == QuotaSource.Codex && snapshot.AvailableResetCredits.HasValue;
         var cardDetails = hasCards ? $"重置卡 {snapshot.AvailableResetCredits} 张" : null;

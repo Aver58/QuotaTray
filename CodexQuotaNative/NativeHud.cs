@@ -42,9 +42,9 @@ internal sealed class NativeHud : IDisposable
     private Size LogicalSize => Horizontal ? new Size(187, _expanded ? 74 : 46) : new Size(_expanded ? 103 : 50, 139);
     private Size PixelSize => new(Win32.Px(LogicalSize.Width, _dpi), Win32.Px(LogicalSize.Height, _dpi));
 
-    internal void ApplySnapshot(QuotaSource source, CodexQuotaSnapshot snapshot)
+    internal void ApplySnapshot(QuotaSource source, CodexQuotaSnapshot snapshot, AntigravityPool antigravityPool)
     {
-        var reading = QuotaSummary.FromSnapshot(source, snapshot);
+        var reading = QuotaSummary.FromSnapshot(source, snapshot, antigravityPool);
         if (reading == _readings[(int)source]) return;
         _readings[(int)source] = reading;
         if (IsVisible) Draw(Bounds.Location);

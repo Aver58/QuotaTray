@@ -20,7 +20,7 @@ internal enum ResetTimeWindow
     Week
 }
 
-// Which Antigravity pool the taskbar tray icon shows. Lowest picks the pool with the least remaining quota.
+// Which Antigravity pool the HUD and tray icon show. Lowest picks the pool with the least remaining quota.
 internal enum AntigravityPool
 {
     Lowest,

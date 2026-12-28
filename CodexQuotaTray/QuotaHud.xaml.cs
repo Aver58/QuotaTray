@@ -60,8 +60,8 @@ public partial class QuotaHud : Window
         TopmostOption.IsChecked = enabled;
     }
 
-    internal void ApplySnapshot(QuotaSource source, CodexQuotaSnapshot snapshot) =>
-        _rows.Single(row => row.Source == source).Update(QuotaSummary.FromSnapshot(source, snapshot));
+    internal void ApplySnapshot(QuotaSource source, CodexQuotaSnapshot snapshot, AntigravityPool antigravityPool) =>
+        _rows.Single(row => row.Source == source).Update(QuotaSummary.FromSnapshot(source, snapshot, antigravityPool));
 
     internal Rectangle PanelBounds()
     {

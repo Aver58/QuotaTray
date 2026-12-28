@@ -24,7 +24,7 @@
 
 ## 可以查看什么
 
-浮窗优先显示 5 小时剩余额度，缺失时显示周额度。火山引擎还可显示日、月额度作为补充。Antigravity 取同一周期中剩余额度较低的模型组，悬停可查看模型组名称。
+Codex 和火山引擎浮窗优先显示 5 小时剩余额度，缺失时显示周额度。火山引擎还可显示日、月额度作为补充。Antigravity 圆环和选用 Antigravity 的托盘图标共用设置中的额度池，悬停可查看模型组和周期。
 
 详情卡会贴着浮窗向屏幕内侧打开。Token 图支持近 24 小时和近 7 天，悬停可查看对应时段和完整用量。Codex 和 Antigravity 的 24 小时图每 15 分钟一柱，火山引擎每小时一柱，近 7 天视图均为每日一柱。
 
@@ -34,7 +34,7 @@
 | --- | --- | --- |
 | Codex | 5 小时和周剩余额度、重置时间、今日及近 7 天 token。重置卡行显示数量，各张卡的到期时间在下方按日期列出。 | 使用本机 Codex 登录查询 `wham/usage` 和重置卡明细。实时额度读取失败时尝试使用本地会话记录，按本地日期统计 token。 |
 | 火山引擎个人 Agent Plan | 5 小时、日、周、月 AFP 额度及重置时间，可用余额与现金余额。Token 图以北京时间显示套餐内及超额调用的 Token 用量。 | 在设置中填写具有 Ark 用量读取权限的 IAM Access Key。调用明细约延迟 0.5–1 天，由 [GetUsageDetails](https://docs.volcengine.com/docs/ark/get-usage-details-api?lang=zh) 提供。余额查询还需要 `billing:QueryBalanceAcct` 权限。节省计划余额可在火山引擎控制台查看。 |
-| Antigravity | Gemini 和 Claude + GPT 两组的 5 小时与周已用比例、剩余比例和重置时间，以及本机最近 7 天逐日 token 数。任务栏图标默认显示剩余最少的额度池，可在设置中固定为其中一个。 | 实时额度取自已登录且正在运行的 Antigravity 桌面端。每日 token 汇总自本机 Antigravity 会话数据库。 |
+| Antigravity | Gemini 和 Claude + GPT 两组的 5 小时与周已用比例、剩余比例和重置时间，以及本机最近 7 天逐日 token 数。圆环和托盘图标默认显示剩余最少的额度池，可在设置中固定为其中一个。 | 实时额度取自已登录且正在运行的 Antigravity 桌面端。每日 token 汇总自本机 Antigravity 会话数据库。 |
 
 在 **设置** 可设置刷新间隔（默认 15 秒）、Codex 主目录和托盘提示使用的重置窗口（5 小时或周额度）。当前用户配置保存在 `%LOCALAPPDATA%\CodexQuotaTray\settings.json`。火山引擎 Secret Access Key 通过 Windows DPAPI 加密并绑定当前用户。
 

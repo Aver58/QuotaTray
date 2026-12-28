@@ -56,7 +56,7 @@ internal sealed class NativeSettings : IDisposable
         Win32.SendMessage(_secret, 0xCC, 0x25CF, 0);
         var notice = Control("STATIC", "Secret 由当前 Windows 用户加密保存在本机。", 21, 327, 458, 18);
         _keyFields = [idLabel, _access, secretLabel, _secret, notice];
-        _poolLabel = Control("STATIC", "任务栏显示的额度池", 21, 183, 245, 22);
+        _poolLabel = Control("STATIC", "浮窗圆环与托盘显示的额度池", 21, 183, 245, 22);
         _pool = Control("COMBOBOX", "", 324, 180, 154, 170, 0x0003 | Win32.TabStop | Win32.VerticalScroll);
         foreach (var option in QuotaSummary.AntigravityPoolOptions) Win32.SendText(_pool, 0x0143, 0, option);
         Win32.SendMessage(_pool, 0x014E, (nuint)settings.AntigravityTrayPool, 0);

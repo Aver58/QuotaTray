@@ -117,7 +117,7 @@ internal sealed partial class App
         }
 
         _snapshots[source] = snapshot;
-        _hud.ApplySnapshot(source, snapshot);
+        _hud.ApplySnapshot(source, snapshot, _settings.AntigravityTrayPool);
         if (source == _settings.Source)
         {
             UpdateTrayIcon(snapshot);
@@ -199,7 +199,7 @@ internal sealed partial class App
     {
         foreach (var source in ProviderIcons.Sources)
         {
-            _hud.ApplySnapshot(source, GetSnapshot(source));
+            _hud.ApplySnapshot(source, GetSnapshot(source), _settings.AntigravityTrayPool);
         }
         UpdateTrayIcon(GetSnapshot(_settings.Source));
         if (_details.IsVisible)
